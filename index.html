@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Качалка RPG</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#17212b);--tx:var(--tg-theme-text-color,#fff);--card:var(--tg-theme-secondary-bg-color,#232e3c);--ac:var(--tg-theme-button-color,#5288c1)}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:12px 12px 80px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{margin:0 0 8px;font-size:18px}.bar{height:12px;background:#0003;border-radius:8px;overflow:hidden}
+.fill{height:100%;background:var(--ac);width:0;transition:width .5s}
+.ex{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:#0002;margin-bottom:8px}
+.ex.done{opacity:.55;text-decoration:line-through}.ex b{font-size:22px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card)}
+nav button{flex:1;padding:14px;border:0;background:none;color:var(--tx);font-size:15px}nav button.on{color:var(--ac);font-weight:700}
+.row{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:14px}
+input,.btn{padding:10px;border-radius:10px;border:0;font-size:15px}.btn{background:var(--ac);color:#fff}
+input{background:#0003;color:var(--tx);width:100%;margin-bottom:6px}
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:var(--ac);color:#fff;padding:8px 16px;border-radius:20px;opacity:0;transition:.3s;pointer-events:none}
+#toast.show{opacity:1}.sm{font-size:13px;opacity:.7}
+</style></head><body>
+<div id="toast"></div><div id="app"></div>
+<nav><button data-t="today" class="on">Сегодня</button><button data-t="hero">Герой</button><button data-t="pr">Рекорды</button></nav>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();}
+const PLAN={0:["Сила A",[["pushup","Отжимания 3x8-12 (стоп за 2 повтора до отказа)","chest"],["floorpress","Жим гантелей лёжа на полу 2x10-12","chest"],["curl","Подъём гантелей на бицепс 3x10-12","biceps"],["wristcurl","Сгибания запястий 2x15","forearms"],["plank","Планка 3x20-30 сек","abs"]]],
+1:["Лёгкий день: кор",[["crunch","Скручивания 3x12-15","abs"],["sideplank","Боковая планка 2x20 сек на сторону","abs"],["climber","Скалолаз 3x10","abs"]]],
+3:["Сила B",[["inclinepush","Отжимания, руки на стуле 3x10-12","chest"],["fly","Разводка на полу (лёгкие гантели) 2x12","chest"],["hammer","Молотковые сгибания 3x10-12","biceps"],["wristext","Разгибания запястий 2x15","forearms"],["legraise","Подъём ног лёжа (колени согнуты) 3x8-12","abs"]]],
+4:["Лёгкий день: кор",[["crunch","Скручивания 3x12-15","abs"],["plank","Планка 3x20-30 сек","abs"],["revcrunch","Обратные скручивания 2x10","abs"]]],
+5:["Сила C",[["pushup","Отжимания 3x8-12 (стоп за 2 повтора до отказа)","chest"],["row","Тяга гантели в наклоне 2x12","chest"],["conc","Концентрированные сгибания 2x12","biceps"],["revcurl","Обратные сгибания (хват сверху) 2x12","forearms"],["crunch","Скручивания 3x12-15","abs"]]]};
+const STATS={chest:"Грудь",biceps:"Бицепс",forearms:"Предплечья",abs:"Пресс"};
+const XP_EX=10,XP_DAY=30,XP_PR=50;
+let S=JSON.parse(localStorage.getItem("gymrpg")||'{"done":{},"bonus":0,"pr":{}}');
+const save=()=>localStorage.setItem("gymrpg",JSON.stringify(S));
+const wd=d=>(d.getDay()+6)%7;
+const key=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const cnt=()=>Object.values(S.done).reduce((a,l)=>a+l.length,0);
+const xp=()=>cnt()*XP_EX+S.bonus;
+const lvl=x=>Math.floor(Math.sqrt(x/50))+1;
+function statCount(k){let n=0;for(const day in S.done)for(const id of S.done[day]){for(const w in PLAN)for(const e of PLAN[w][1])if(e[0]===id&&e[2]===k){n++;break}}return n}
+function streak(){let d=new Date(),n=0;if(!(S.done[key(d)]||[]).length)d.setDate(d.getDate()-1);
+for(let i=0;i<400;i++){if(wd(d)===2){d.setDate(d.getDate()-1);continue}
+if((S.done[key(d)]||[]).length){n++;d.setDate(d.getDate()-1)}else break}return n}
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.className="show";setTimeout(()=>e.className="",1400)}
+function buzz(){if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred("medium")}
+let tab="today";
+function header(){const x=xp(),l=lvl(x),lo=50*(l-1)*(l-1),hi=50*l*l;
+return `<div class="card"><h2>🧙 Уровень ${l} · ${x} XP</h2><div class="bar"><div class="fill" style="width:${Math.min(100,(x-lo)/(hi-lo)*100)}%"></div></div><div class="sm" style="margin-top:6px">до след. уровня: ${hi-x} XP · 🔥 серия ${streak()} дн.</div></div>`}
+function render(){const a=document.getElementById("app");let h=header();
+if(tab==="today"){const d=new Date(),w=wd(d),p=PLAN[w];
+if(!p)h+=`<div class="card"><h2>${w===2?"Физра 🏃":"Отдых 😴"}</h2><div class="sm">${w===2?"Серия не прерывается.":"Сон 8-10 часов и еда — тоже прокачка."}</div></div>`;
+else{const dn=S.done[key(d)]||[];h+=`<div class="card"><h2>${p[0]}</h2><div class="sm">Техника важнее веса. До отказа не дожимай, при боли — стоп.</div></div>`;
+p[1].forEach(e=>{const ok=dn.includes(e[0]);h+=`<div class="ex ${ok?"done":""}" data-id="${e[0]}"><b>${ok?"✅":"⬜"}</b><span>${e[1]}</span></div>`})}}
+if(tab==="hero"){h+=`<div class="card"><h2>Характеристики</h2>`;for(const k in STATS){const n=statCount(k);h+=`<div class="row"><span>${STATS[k]} · ур. ${Math.floor(n/10)+1}</span><span>${n}</span></div><div class="bar"><div class="fill" style="width:${(n%10)*10}%"></div></div>`}
+h+=`</div><div class="card"><h2>Ачивки</h2>${[["Первая тренировка",cnt()>=1],["10 упражнений",cnt()>=10],["Серия 7 дней",streak()>=7],["Уровень 5",lvl(xp())>=5],["Первый рекорд",Object.keys(S.pr).length>0]].map(a=>`<div>${a[1]?"🏆":"🔒"} ${a[0]}</div>`).join("")}</div>`}
+if(tab==="pr"){h+=`<div class="card"><h2>Новый рекорд</h2><input id="pn" placeholder="Упражнение, напр. отжимания"><input id="pv" type="number" inputmode="numeric" placeholder="Результат"><button class="btn" id="ps">Записать (+${XP_PR} XP за новый)</button></div><div class="card"><h2>🏆 Рекорды</h2>${Object.keys(S.pr).length?Object.entries(S.pr).map(([n,v])=>`<div class="row"><span>${n}</span><b>${v}</b></div>`).join(""):'<div class="sm">Пока пусто</div>'}</div>`}
+a.innerHTML=h;
+a.querySelectorAll(".ex").forEach(el=>el.onclick=()=>{const d=new Date(),k=key(d),id=el.dataset.id;S.done[k]=S.done[k]||[];
+if(S.done[k].includes(id))return;S.done[k].push(id);let m="+"+XP_EX+" XP";
+const p=PLAN[wd(d)];if(S.done[k].length===p[1].length){S.bonus+=XP_DAY;m="Тренировка закрыта! +"+XP_DAY+" XP 🎉"}
+save();buzz();toast(m);render()});
+const ps=document.getElementById("ps");if(ps)ps.onclick=()=>{const n=document.getElementById("pn").value.trim().toLowerCase(),v=parseInt(document.getElementById("pv").value);
+if(!n||!(v>0)){toast("Заполни поля");return}
+if(!(n in S.pr)||v>S.pr[n]){S.pr[n]=v;S.bonus+=XP_PR;toast("🏆 Новый рекорд! +"+XP_PR+" XP");buzz()}else toast("Твой рекорд: "+S.pr[n]);save();render()}}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));render()});
+render();
+</script></body></html>
